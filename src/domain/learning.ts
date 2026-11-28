@@ -6,6 +6,8 @@ export type ExpectedOutcome = 'beginner' | 'deepen' | 'specialize' | 'fun' | 'un
 
 export type DurationUnit = 'days' | 'weeks' | 'months'
 
+export type ActivityDurationUnit = 'minutes' | 'hours'
+
 export interface Duration {
   amount: number
   unit: DurationUnit
@@ -47,8 +49,12 @@ export interface LearningActivity {
   id: string
   title: string
   description: string
-  duration: Duration
+  duration: {
+    amount: number
+    unit: ActivityDurationUnit
+  }
   materials: Material[]
+  scheduledDate: string
   completed: boolean
 }
 
@@ -69,8 +75,11 @@ export interface LearningTrail {
   objective: LearningObjective
   preferences: LearningPreferences
   duration: Duration
+  schedule: StudyAvailability
   modules: LearningModule[]
   status: TrailStatus
+  generationVersion: number
+  promptVersion: string
   createdAt: string
   updatedAt: string
 }
@@ -81,6 +90,14 @@ export interface TrailGeneration {
   state: GenerationState
   errorMessage?: string
   trailId?: string
+}
+
+export interface TrailGenerationMetrics {
+  durationMs: number
+  provider: 'server' | 'local-fallback'
+  promptVersion: string
+  inputTokens?: number
+  outputTokens?: number
 }
 
 export interface ObjectiveQuestionnaire {

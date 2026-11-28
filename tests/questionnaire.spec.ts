@@ -231,3 +231,83 @@ test('completes and edits the questionnaire using only the keyboard', async ({ p
     })
   }
 })
+
+test('generates, regenerates, and downloads a visitor trail', async ({ page }) => {
+  await page.goto('/trilhas/nova')
+  await page.getByRole('textbox', { name: 'Seu nome', exact: true }).fill('Olive')
+  await page.getByRole('textbox', { name: 'Seu email', exact: true }).fill('olive@example.com')
+  await page.getByRole('textbox', { name: 'O que você quer aprender?' }).fill('TypeScript')
+  await page.getByRole('radio', { name: 'Tenho noção, mas sou iniciante', exact: true }).check()
+  await page.getByRole('radio', { name: 'Aprofundar meus conhecimentos', exact: true }).check()
+  await page.getByLabel('Data de início', { exact: true }).fill('2099-01-01')
+  await page.getByRole('checkbox', { name: 'Computador', exact: true }).check()
+  await page.getByRole('radio', { name: 'Equilibrada', exact: true }).check()
+  await page.getByRole('radio', { name: 'Não', exact: true }).check()
+  await page.getByRole('radio', { name: 'Gratuitos', exact: true }).check()
+  await page.getByRole('button', { name: 'Avançar para preferências' }).click()
+
+  await page
+    .getByRole('textbox', { name: 'Como você costuma organizar suas ideias?' })
+    .press('Enter')
+  await page.getByRole('option', { name: 'Listas', exact: true }).click()
+  await page.getByRole('radio', { name: 'Não', exact: true }).check()
+  await page.getByRole('checkbox', { name: 'Fazendo', exact: true }).check()
+  await page.getByRole('radio', { name: 'Noite', exact: true }).check()
+  await page.getByRole('radio', { name: 'Lógica e análise de dados', exact: true }).check()
+  await page.getByRole('button', { name: 'Revisar respostas' }).click()
+  await page.getByRole('button', { name: 'Confirmar e preparar geração' }).click()
+  await page.getByRole('button', { name: 'Gerar minha trilha' }).click()
+
+  await expect(page).toHaveURL(/\/trilhas\/resultado\//)
+  await expect(page.getByRole('heading', { name: 'Trilha de TypeScript' })).toBeVisible()
+  await expect(page.getByText('Cronograma de estudo')).toBeVisible()
+  await expect(page.getByText('1. iniciante de TypeScript')).toBeVisible()
+
+  const evidenceDirectory = process.env.EVIDENCE_DIR
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'trail-result.png'),
+      fullPage: true,
+    })
+  }
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Baixar PDF' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/trilha-de-typescript\.pdf/)
+  if (evidenceDirectory) {
+    await download.saveAs(path.join(evidenceDirectory, 'trail-result.pdf'))
+  }
+
+  await page.getByRole('button', { name: 'Gerar novamente' }).click()
+  await expect(page.getByRole('status')).toContainText('mesmas respostas')
+  await expect(page.getByRole('status')).toBeHidden()
+  await expect(page.locator('.result-overview div').filter({ hasText: /^Versão/ })).toContainText(
+    '2',
+  )
+  await expect(page.getByRole('heading', { name: 'Trilha de TypeScript' })).toBeVisible()
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'trail-regenerated.png'),
+      fullPage: true,
+    })
+  }
+  const resultUrl = page.url()
+  await page.getByRole('link', { name: 'Criar uma conta', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Trilha preparada para salvar')
+  await page.getByRole('textbox', { name: 'Seu email', exact: true }).fill('olive@example.com')
+  await page.getByRole('button', { name: 'Preservar esta trilha', exact: true }).click()
+  await expect(page.getByRole('status').last()).toContainText('está preservada nesta sessão')
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Seu email', exact: true })).toHaveValue(
+    'olive@example.com',
+  )
+  await expect(page.getByRole('status')).toContainText('Trilha de TypeScript')
+  if (evidenceDirectory)
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'registration-continuity.png'),
+      fullPage: true,
+    })
+  await page.goto(resultUrl)
+  await expect(page.getByRole('heading', { name: 'Trilha de TypeScript' })).toBeVisible()
+})

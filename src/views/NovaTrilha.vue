@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import ObjectiveQuestionnaireForm from '../components/questionnaire/ObjectiveQuestionnaireForm.vue'
 import PreferenceQuestionnaireForm from '../components/questionnaire/PreferenceQuestionnaireForm.vue'
 import QuestionnaireReview from '../components/questionnaire/QuestionnaireReview.vue'
+import { generateTrailForSession } from '../services/trailGenerationWorkflow'
 import { useQuestionnaireStore } from '../stores/questionnaire'
+import { useTrailsStore } from '../stores/trails'
 
 const questionnaire = useQuestionnaireStore()
+const trails = useTrailsStore()
+const router = useRouter()
 const currentStep = ref(1)
 const steps = ['Objetivos e disponibilidade', 'Preferências de estudo', 'Revisão']
 const progress = computed(() => (currentStep.value / steps.length) * 100)
@@ -27,6 +32,21 @@ function goToPreviousStep() {
 function restartQuestionnaire() {
   questionnaire.reset()
   currentStep.value = 1
+}
+
+async function generateCurrentTrail() {
+  const input = questionnaire.generationInput
+  if (!input) {
+    trails.failGeneration('Revise as respostas antes de gerar sua trilha.')
+    return
+  }
+
+  try {
+    const trail = await generateTrailForSession(input, trails)
+    await router.push({ name: 'resultado-trilha', params: { trailId: trail.id } })
+  } catch {
+    // The workflow stores a user-facing error and preserves the questionnaire.
+  }
 }
 </script>
 
@@ -65,9 +85,12 @@ function restartQuestionnaire() {
         />
         <QuestionnaireReview
           v-else
+          :generation-state="trails.generation.state"
+          :generation-error="trails.generation.errorMessage"
           @edit-objectives="currentStep = 1"
           @edit-preferences="currentStep = 2"
           @restart="restartQuestionnaire"
+          @generate="generateCurrentTrail"
         />
       </section>
     </v-container>

@@ -12,6 +12,7 @@ defineProps<{
       <p class="section-label">{{ eyebrow }}</p>
       <h1>{{ title }}</h1>
       <p class="auth-page__description">{{ description }}</p>
+      <slot />
       <div class="auth-page__actions">
         <slot name="actions" />
       </div>

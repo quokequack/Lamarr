@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     include: ['tests/unit/**/*.spec.ts'],
+    maxWorkers: 2,
     environment: 'jsdom',
     setupFiles: ['./tests/unit/setup.ts'],
     server: {

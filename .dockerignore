@@ -1,0 +1,17 @@
+.git
+.github
+.agents
+.syl
+.vscode
+node_modules
+dist
+lib
+coverage
+playwright-report
+test-results
+**/.env
+**/.env.*
+**/*.local
+**/*.log
+**/*.pem
+**/*.key

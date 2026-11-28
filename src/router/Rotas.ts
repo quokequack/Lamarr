@@ -29,6 +29,11 @@ const Rotas = {
       component: () => import('../views/NovaTrilha.vue'),
     },
     {
+      path: 'trilhas/resultado/:trailId',
+      name: 'resultado-trilha',
+      component: () => import('../views/ResultadoTrilha.vue'),
+    },
+    {
       path: ':pathMatch(.*)*',
       name: 'not-found',
       component: () => import('../views/PaginaNaoEcontrada.vue'),

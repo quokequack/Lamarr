@@ -6,24 +6,33 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
-    "typecheck": "vue-tsc -b",
+    "typecheck": "vue-tsc -b && npm run build:server",
     "lint": "eslint .",
-    "format": "prettier --write \"src/**/*.{ts,vue,css}\" \"tests/**/*.ts\" \"*.{ts,json,html}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,vue,css}\" \"tests/**/*.ts\" \"*.{ts,json,html}\"",
+    "format": "prettier --write \"src/**/*.{ts,vue,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"*.{ts,json,html}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,vue,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"*.{ts,json,html}\"",
     "test:unit": "vitest run",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:server": "tsc -p tsconfig.server.json",
+    "db:migrate": "npm run build:server && node --env-file-if-exists=server/.env.local lib/server/migrate.js",
+    "test:database": "vitest run --config vitest.database.config.ts",
+    "dev:api": "npm run build:server && node --env-file-if-exists=server/.env.local --watch lib/server/start.js",
+    "start": "node --env-file-if-exists=server/.env.local lib/server/start.js",
+    "db:cleanup": "npm run build:server && node --env-file-if-exists=server/.env.local lib/server/cleanup.js"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
+    "pg": "^8.23.1",
     "pinia": "^4.1.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.1",
-    "vuetify": "^3.8.6"
+    "vuetify": "^3.8.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
+    "@types/pg": "^8.23.1",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.7.0",
@@ -37,5 +46,9 @@
     "vite": "^6.2.0",
     "vitest": "^5.1.2",
     "vue-tsc": "^2.2.4"
+  },
+  "main": "lib/server/start.js",
+  "engines": {
+    "node": "22"
   }
 }

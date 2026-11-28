@@ -24,3 +24,6 @@ test-results/
 *.sln
 *.sw?
 .syl/runs/
+
+lib/
+.secret.local

@@ -5,7 +5,7 @@ import type {
   PreferenceQuestionnaire,
   SkillLevel,
   TrailGenerationInput,
-} from './learning'
+} from './learning.js'
 
 export type QuestionnaireField = string
 export type QuestionnaireErrors = Partial<Record<QuestionnaireField, string>>
@@ -204,6 +204,30 @@ export function hasQuestionnaireErrors(errors: QuestionnaireErrors): boolean {
   return Object.keys(errors).length > 0
 }
 
+function preparePreferenceAnswers(preferences: PreferenceQuestionnaire): PreferenceQuestionnaire {
+  const answers: PreferenceQuestionnaire = {
+    organizationMethod: preferences.organizationMethod.trim(),
+    listensToMusic: preferences.listensToMusic,
+    methods: preferences.methods,
+    preferredPeriod: preferences.preferredPeriod,
+    projectPreference: preferences.projectPreference.trim(),
+  }
+
+  if (answers.organizationMethod === 'other') {
+    answers.organizationOther = preferences.organizationOther?.trim()
+  }
+  if (preferences.listensToMusic) {
+    answers.musicType = preferences.musicType?.trim()
+  }
+  if (preferences.methods.includes('other')) {
+    answers.methodOther = preferences.methodOther?.trim()
+  }
+  if (answers.projectPreference === 'other') {
+    answers.projectOther = preferences.projectOther?.trim()
+  }
+  return answers
+}
+
 export function mapQuestionnaireToGenerationInput(
   objective: ObjectiveQuestionnaire,
   preferences: PreferenceQuestionnaire,
@@ -238,7 +262,7 @@ export function mapQuestionnaireToGenerationInput(
     availableResources: objective.availableResources,
     learningPreferences: {
       ...objective.preferences,
-      ...preferences,
+      ...preparePreferenceAnswers(preferences),
     },
     previousAttempts: objective.previousAttempts,
   }

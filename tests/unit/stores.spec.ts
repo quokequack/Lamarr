@@ -181,3 +181,21 @@ describe('trails store', () => {
     })
   })
 })
+
+describe('registration continuity', () => {
+  it('restores the selected trail and registration email after a reload', async () => {
+    const { generateTrail } = await import('../../src/services/trailGeneration')
+    const { input } = await import('../fixtures/generation')
+    const { vi } = await import('vitest')
+    vi.stubEnv('VITE_TRAIL_DEMO', 'true')
+    const { trail } = await generateTrail(input)
+    const trails = useTrailsStore()
+    trails.addTrail(trail)
+    expect(trails.prepareForRegistration(trail.id)).toBe(true)
+    expect(trails.associatePendingTrail('olive@example.com')).toBe(true)
+    setActivePinia(createPinia())
+    expect(useTrailsStore().pendingTrail?.id).toBe(trail.id)
+    expect(useTrailsStore().registrationEmail).toBe('olive@example.com')
+    vi.unstubAllEnvs()
+  })
+})

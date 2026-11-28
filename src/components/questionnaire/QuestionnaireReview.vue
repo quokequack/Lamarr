@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useQuestionnaireStore } from '../../stores/questionnaire'
+import type { GenerationState } from '../../domain/learning'
+
+const props = defineProps<{ generationState?: GenerationState; generationError?: string }>()
 
 const emit = defineEmits<{
   editObjectives: []
   editPreferences: []
   restart: []
+  generate: []
 }>()
 const questionnaire = useQuestionnaireStore()
 const generationInput = computed(() => questionnaire.generationInput)
@@ -242,12 +246,39 @@ function projectLabel(projectPreference: string, projectOther?: string) {
         Respostas confirmadas e prontas para a geração da trilha.
       </v-alert>
 
+      <v-alert
+        v-if="props.generationState === 'generating'"
+        type="info"
+        variant="tonal"
+        role="status"
+      >
+        <div class="generation-status">
+          <v-progress-circular indeterminate size="20" width="2" />
+          <span>Preparando uma trilha coerente com suas respostas...</span>
+        </div>
+      </v-alert>
+
+      <v-alert v-if="props.generationError" type="error" variant="tonal" role="alert">
+        <div class="generation-status generation-status--error">
+          <span>{{ props.generationError }}</span>
+          <v-btn variant="outlined" size="small" @click="emit('generate')">Tentar novamente</v-btn>
+        </div>
+      </v-alert>
+
       <div class="review-actions">
         <v-btn type="button" variant="outlined" @click="emit('editPreferences')">
           Voltar e editar
         </v-btn>
         <v-btn color="primary" type="button" @click="confirmReview">
           Confirmar e preparar geração
+        </v-btn>
+        <v-btn
+          v-if="questionnaire.reviewConfirmed && props.generationState !== 'generating'"
+          color="primary"
+          type="button"
+          @click="emit('generate')"
+        >
+          Gerar minha trilha
         </v-btn>
       </div>
     </template>
@@ -325,6 +356,17 @@ dd {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.generation-status {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+}
+
+.generation-status--error {
+  flex-wrap: wrap;
   justify-content: space-between;
 }
 

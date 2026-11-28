@@ -8,7 +8,7 @@ O questionário de uma nova trilha tem três etapas públicas:
 2. **Preferências de estudo:** registra organização de ideias, música, métodos, horário e tipos de projeto.
 3. **Revisão:** mostra todas as respostas, a data final estimada e a carga total disponível antes da confirmação para geração.
 
-As etapas usam os contratos em `src/domain/learning.ts`. A validação e o mapeamento para `TrailGenerationInput` ficam em `src/domain/questionnaire.ts`, mantendo a futura integração de geração separada da apresentação.
+As etapas usam os contratos em `src/domain/learning.ts`. A validação e o mapeamento para `TrailGenerationInput` ficam em `src/domain/questionnaire.ts`, mantendo a integração de geração separada da apresentação. As validações e divergências entre formulário e API estão detalhadas em [regras do sistema](../regras-do-sistema.md).
 
 ## Disponibilidade
 
