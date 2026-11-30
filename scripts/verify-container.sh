@@ -24,11 +24,13 @@ trap cleanup EXIT
 # The runner's PostgreSQL service is reachable from the container over Linux host networking.
 docker build --tag "$container_image" .
 export DATABASE_URL="$TEST_DATABASE_URL"
+export PASSWORD_RESET_DELIVERY_URL="${PASSWORD_RESET_DELIVERY_URL:-https://example.invalid/password-reset}"
 docker run --rm --network host --env DATABASE_URL \
   "$container_image" node lib/server/migrate.js
 
 docker run --detach --name "$container_name" --network host \
   --env DATABASE_URL \
+  --env PASSWORD_RESET_DELIVERY_URL \
   --env "PORT=$container_port" \
   --env "APP_ORIGIN=http://localhost:$container_port" \
   --env OPENAI_API_KEY=health-smoke-placeholder-not-a-real-key \

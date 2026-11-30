@@ -8,6 +8,9 @@ import { pipeline } from 'node:stream/promises'
 import { generateTrail } from './index.js'
 import type { GenerationRequest, GenerationResponse } from './index.js'
 import { getPostgresDatabase } from './database.js'
+import { handleAuthRequest } from './auth.js'
+import type { AuthRequest, AuthResponse } from './auth.js'
+import type { Pool } from 'pg'
 
 interface HttpServerOptions {
   origin?: string
@@ -16,6 +19,7 @@ interface HttpServerOptions {
   staticDirectory?: string
   requestTimeoutMs?: number
   trustProxyHops?: number
+  authDatabase?: Pool
 }
 
 class HttpRequestError extends Error {
@@ -27,7 +31,12 @@ class HttpRequestError extends Error {
   }
 }
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): void {
   if (response.writableEnded || response.destroyed) return
   if (response.headersSent) {
     response.destroy()
@@ -36,14 +45,31 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...headers,
   })
-  response.end(JSON.stringify(body))
+  response.end(status === 204 ? undefined : JSON.stringify(body))
 }
 
 function getHeader(request: IncomingMessage, name: string): string | undefined {
   const value = request.headers[name.toLowerCase()]
   if (Array.isArray(value)) return value.join(', ')
   return value
+}
+
+function getCookies(request: IncomingMessage): Record<string, string> {
+  const header = getHeader(request, 'Cookie')
+  if (!header) return {}
+  const cookies: Record<string, string> = {}
+  for (const part of header.split(';')) {
+    const [name, value] = part.trim().split('=')
+    if (!name || !value) continue
+    try {
+      cookies[name] = decodeURIComponent(value)
+    } catch {
+      cookies[name] = ''
+    }
+  }
+  return cookies
 }
 
 function getClientAddress(request: IncomingMessage, trustedHops: number): string {
@@ -64,6 +90,22 @@ function assertGenerationRequest(request: IncomingMessage, origin?: string): voi
   const hasInvalidOrigin = Boolean(origin) && requestOrigin !== origin
   const isCrossSite = getHeader(request, 'Sec-Fetch-Site') === 'cross-site'
   if (hasInvalidOrigin || isCrossSite) throw new HttpRequestError(403, 'origin')
+  const contentType = getHeader(request, 'Content-Type')?.split(';')[0].trim().toLowerCase()
+  if (contentType !== 'application/json') throw new HttpRequestError(415, 'content-type')
+  if (Number(getHeader(request, 'Content-Length') ?? 0) > 32000)
+    throw new HttpRequestError(413, 'size')
+}
+
+function assertSameOrigin(request: IncomingMessage, origin?: string, requireOrigin = false): void {
+  const requestOrigin = getHeader(request, 'Origin')
+  const hasInvalidOrigin =
+    Boolean(origin) &&
+    (requireOrigin ? requestOrigin !== origin : requestOrigin && requestOrigin !== origin)
+  const isCrossSite = getHeader(request, 'Sec-Fetch-Site') === 'cross-site'
+  if (hasInvalidOrigin || isCrossSite) throw new HttpRequestError(403, 'origin')
+}
+
+function assertJsonRequest(request: IncomingMessage): void {
   const contentType = getHeader(request, 'Content-Type')?.split(';')[0].trim().toLowerCase()
   if (contentType !== 'application/json') throw new HttpRequestError(415, 'content-type')
   if (Number(getHeader(request, 'Content-Length') ?? 0) > 32000)
@@ -149,6 +191,36 @@ async function handleGeneration(
     },
     adapter,
   )
+}
+
+async function handleAccountApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: HttpServerOptions,
+  signal: AbortSignal,
+): Promise<void> {
+  assertSameOrigin(request, options.origin, request.method === 'POST')
+  if (request.method === 'POST') assertJsonRequest(request)
+  const body = request.method === 'POST' ? await readJsonBody(request, signal) : undefined
+  const path = new URL(request.url ?? '/', 'http://localhost').pathname
+  let status = 200
+  const adapter: AuthResponse = {
+    status(code: number) {
+      status = code
+      return adapter
+    },
+    json(value: unknown, headers = {}) {
+      sendJson(response, status, value, headers)
+    },
+  }
+  const authRequest: AuthRequest = {
+    method: request.method ?? 'GET',
+    path,
+    query: request.url ?? path,
+    body,
+    cookies: getCookies(request),
+  }
+  await handleAuthRequest(authRequest, adapter, options.authDatabase ?? getPostgresDatabase())
 }
 
 async function serveHealth(
@@ -246,6 +318,14 @@ async function routeRequest(
   }
   if (pathname === '/api/generate-trail') {
     await handleGeneration(request, response, options, signal)
+    return
+  }
+  if (
+    pathname.startsWith('/api/auth/') ||
+    pathname === '/api/trails' ||
+    pathname.startsWith('/api/trails/')
+  ) {
+    await handleAccountApi(request, response, options, signal)
     return
   }
   if (pathname === '/api/health') {

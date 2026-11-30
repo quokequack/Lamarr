@@ -68,3 +68,9 @@ a {
 #app {
   min-height: 100vh;
 }
+
+.captcha-row {
+  align-items: flex-start;
+  display: flex;
+  gap: 0.5rem;
+}

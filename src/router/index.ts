@@ -8,6 +8,14 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
+  const session = useSessionStore()
+  if (to.meta.requiresAuth && session.status === 'unknown') {
+    return session.restore().then(() => continueNavigation(to))
+  }
+  return continueNavigation(to)
+})
+
+function continueNavigation(to: { meta: Record<string, unknown>; fullPath: string }) {
   if (!to.meta.requiresAuth) {
     return true
   }
@@ -19,6 +27,6 @@ router.beforeEach((to) => {
 
   session.setAnonymous()
   return { name: 'login', query: { redirect: to.fullPath } }
-})
+}
 
 export default router

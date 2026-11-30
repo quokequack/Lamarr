@@ -22,9 +22,10 @@ Em desenvolvimento, Vite na porta 5173 encaminha `/api` ao Node na porta 3001.
 Em produção, uma imagem contém frontend e backend da mesma revisão. HTTPS e o
 encaminhamento externo são configurados no serviço de hospedagem escolhido.
 
-A primeira entrega pública é para visitantes. Login e biblioteca permanente
-continuam futuros. A API não aceita um header de autenticação como identidade de
-conta: todas as gerações atuais estão sujeitas ao limite de visitante por IP.
+A primeira entrega pública inclui visitantes e a biblioteca autenticada. A API não
+aceita um header de autenticação como identidade de conta: todas as gerações atuais
+estão sujeitas ao limite de visitante por IP, enquanto `/api/auth/*` e `/api/trails`
+usam sessão HTTP-only.
 
 ## Situação dos itens do plano
 
@@ -145,7 +146,7 @@ Não há deploy hospedado confirmado nem destino escolhido registrado neste mome
 | Falha de banco/provedor ou timeout                                           | Erro recuperável; respostas e resultado anterior preservados; etapa e duração identificáveis nos logs.                 |
 | Cancelamento                                                                 | Sinal chega ao provedor; não prometer cancelamento de cobrança já iniciada.                                            |
 | Resultado/PDF                                                                | Conteúdo real completo, sem perda da versão anterior; todas as páginas do PDF legíveis e texto selecionável.           |
-| Cadastro                                                                     | Intenção preservada após reload, sem anunciar conta criada ou salvamento permanente.                                   |
+| Cadastro                                                                     | Conta criada com captcha; a trilha pendente é salva na mesma transação.                                               |
 | Retenção                                                                     | CLI remove cotas vencidas e pedidos por cascade; dados atuais permanecem.                                              |
 
 Um health 200 prova conectividade básica do PostgreSQL, não prova migração, geração,
@@ -172,7 +173,7 @@ npm run db:cleanup
 No container, usar `node lib/server/cleanup.js`. A CLI executa exclusão de cotas
 vencidas; a foreign key remove pedidos associados. O agendamento externo não é criado
 pelo código e deve ter logs/alerta de falha. Definir política de retenção e backup
-para os dados do produto antes de implementar contas permanentes.
+para cotas e sessões expiradas; a biblioteca permanece associada ao titular até exclusão explícita.
 
 ## Rollback e limites de validação
 

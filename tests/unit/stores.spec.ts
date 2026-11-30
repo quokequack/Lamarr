@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   calculateEndDate,
   calculateTotalStudyHours,
@@ -179,6 +179,31 @@ describe('trails store', () => {
       state: 'error',
       errorMessage: 'A geração não foi concluída.',
     })
+  })
+
+  it('sends questionnaire and generation metadata when saving a trail', async () => {
+    const { generateTrail } = await import('../../src/services/trailGeneration')
+    const { input } = await import('../fixtures/generation')
+    vi.stubEnv('VITE_TRAIL_DEMO', 'true')
+    const generated = await generateTrail(input)
+    const savedTrail = {
+      id: 'saved-1',
+      trail: generated.trail,
+      createdAt: generated.trail.createdAt,
+      updatedAt: generated.trail.updatedAt,
+    }
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ savedTrail })))
+    vi.stubGlobal('fetch', request)
+
+    await useTrailsStore().saveTrail(generated.trail, input, generated.metrics)
+
+    const body = JSON.parse(request.mock.calls[0][1].body)
+    expect(body).toMatchObject({
+      trail: generated.trail,
+      sourceQuestionnaire: input,
+      generationMetrics: generated.metrics,
+    })
+    vi.unstubAllEnvs()
   })
 })
 

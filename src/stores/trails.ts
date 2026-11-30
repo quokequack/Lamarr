@@ -1,6 +1,13 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { LearningTrail, TrailGeneration, TrailGenerationMetrics } from '../domain/learning'
+import type {
+  LearningTrail,
+  TrailGeneration,
+  TrailGenerationInput,
+  TrailGenerationMetrics,
+} from '../domain/learning'
+import * as trailApi from '../services/auth'
+import type { SavedTrail } from '../services/auth'
 
 const STORAGE_KEY = 'lamarr:generated-trails'
 
@@ -44,6 +51,12 @@ export const useTrailsStore = defineStore('trails', () => {
   const pendingTrailId = ref<string | null>(storedTrails.pendingTrailId ?? null)
 
   const registrationEmail = ref<string | null>(storedTrails.registrationEmail ?? null)
+  const savedTrails = ref<SavedTrail[]>([])
+  const savedTrailsStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const savedTrailsError = ref<string | null>(null)
+  const savedTrailsPage = ref(1)
+  const savedTrailsPageCount = ref(1)
+  const savedTrailsTotal = ref(0)
 
   const hasTrails = computed(() => trails.value.length > 0)
   const readyTrails = computed(() => trails.value.filter((trail) => trail.status === 'ready'))
@@ -87,7 +100,57 @@ export const useTrailsStore = defineStore('trails', () => {
   }
 
   function findTrail(trailId: string) {
-    return trails.value.find((trail) => trail.id === trailId) ?? null
+    return (
+      trails.value.find((trail) => trail.id === trailId) ??
+      savedTrails.value.find((item) => item.id === trailId || item.trail.id === trailId)?.trail ??
+      null
+    )
+  }
+
+  async function loadSavedTrails(page = 1) {
+    savedTrailsStatus.value = 'loading'
+    savedTrailsError.value = null
+    try {
+      const result = await trailApi.listTrails(page)
+      savedTrails.value = result.trails
+      savedTrailsPage.value = result.page
+      savedTrailsPageCount.value = Math.max(1, result.pageCount)
+      savedTrailsTotal.value = result.total
+      savedTrailsStatus.value = 'ready'
+    } catch {
+      savedTrailsStatus.value = 'error'
+      savedTrailsError.value = 'Não foi possível carregar suas trilhas agora.'
+    }
+  }
+
+  async function saveTrail(
+    trail: LearningTrail,
+    sourceQuestionnaire?: TrailGenerationInput,
+    generationMetrics?: TrailGenerationMetrics,
+  ) {
+    const result = await trailApi.saveTrail({ trail, sourceQuestionnaire, generationMetrics })
+    const existingIndex = savedTrails.value.findIndex(
+      (item) => item.id === result.savedTrail.id || item.trail.id === result.savedTrail.trail.id,
+    )
+    if (existingIndex === -1) savedTrails.value = [result.savedTrail, ...savedTrails.value]
+    else savedTrails.value[existingIndex] = result.savedTrail
+    return result.savedTrail
+  }
+
+  async function loadSavedTrail(trailId: string) {
+    const result = await trailApi.findTrail(trailId)
+    const existingIndex = savedTrails.value.findIndex(
+      (item) => item.id === result.id || item.trail.id === result.trail.id,
+    )
+    if (existingIndex === -1) savedTrails.value.push(result)
+    else savedTrails.value[existingIndex] = result
+    return result.trail
+  }
+
+  async function deleteSavedTrail(savedTrailId: string) {
+    await trailApi.deleteTrail(savedTrailId)
+    savedTrails.value = savedTrails.value.filter((item) => item.id !== savedTrailId)
+    savedTrailsTotal.value = Math.max(0, savedTrailsTotal.value - 1)
   }
 
   function prepareForRegistration(trailId: string) {
@@ -135,12 +198,22 @@ export const useTrailsStore = defineStore('trails', () => {
     pendingTrailId,
     pendingTrail,
     registrationEmail,
+    savedTrails,
+    savedTrailsStatus,
+    savedTrailsError,
+    savedTrailsPage,
+    savedTrailsPageCount,
+    savedTrailsTotal,
     associatePendingTrail,
     addTrail,
     startGeneration,
     failGeneration,
     recordMetrics,
     findTrail,
+    loadSavedTrails,
+    saveTrail,
+    loadSavedTrail,
+    deleteSavedTrail,
     prepareForRegistration,
     clearRegistrationIntent,
     clear,

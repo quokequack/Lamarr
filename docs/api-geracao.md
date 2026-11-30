@@ -13,8 +13,9 @@ os arquivos compilados e a API. No desenvolvimento, Vite faz proxy de `/api` par
 
 Enviar `Content-Type: application/json` e `Origin` igual a `APP_ORIGIN` quando essa
 variável estiver configurada. Chamadas cross-site são rejeitadas. `Authorization`
-é rejeitado com 401: autenticação de contas ainda não foi implementada. Todas as
-gerações atuais usam cota de visitante por IP da conexão ou cadeia de proxy confiável.
+é rejeitado com 401 nesta rota: a geração não usa bearer token como identidade. As
+contas usam cookie de sessão nas rotas `/api/auth/*` e `/api/trails`; a geração atual
+continua usando cota de visitante por IP da conexão ou cadeia de proxy confiável.
 Não são necessários SDK web nem tokens de plataforma para gerar trilhas.
 
 O transporte limita o corpo a 32.000 bytes, inclusive recebimento em chunks. A API
@@ -109,7 +110,7 @@ as métricas da geração original. Consumo não é calculado a partir do tamanh
 | HTTP | Corpo `error`                                    | Interpretação                                                         |
 | ---- | ------------------------------------------------ | --------------------------------------------------------------------- |
 | 400  | `invalid`, `invalid-json`, `past-date` ou `path` | Schema, JSON, data ou URL inválida.                                   |
-| 401  | `unsupported-auth`                               | Authorization enviado; contas ainda não são autenticadas nesta API.   |
+| 401  | `unsupported-auth`                               | Authorization enviado à rota de geração; a identidade de conta usa cookie nas rotas próprias. |
 | 403  | `origin`                                         | Origem ausente/incorreta ou requisição cross-site.                    |
 | 405  | `method`                                         | Método não aceito pela rota.                                          |
 | 409  | `limit-or-duplicate`                             | Mesmo requestId com entrada diferente ou pedido sem resultado pronto. |
@@ -140,7 +141,7 @@ A comparação atual depende de serialização JSON; não trata arrays reordenad
 Não há fila, polling por GET, execução assíncrona ou recuperação automática de
 operações presas. Se a IA responder e a gravação no PostgreSQL falhar, há possível consumo
 sem resultado recuperável. Se o navegador abortar, o backend pode continuar e salvar.
-O usuário ainda não tem endpoint para listar/buscar o resultado pelo ID da trilha.
+O resultado operacional não tem endpoint público para listar/buscar pelo ID da trilha. Uma trilha salva na conta pode ser consultada em `/api/trails/:id` após autenticação.
 
 ## Superfície publicada
 
@@ -150,5 +151,5 @@ a validade da chave de IA ou a presença de todas as migrações.
 
 O servidor também serve o frontend compilado, com fallback de navegação SPA fora
 de `/api`. Rotas desconhecidas de API e arquivos estáticos inexistentes retornam 404.
-Não existem APIs de cadastro, login, biblioteca, edição, exclusão, envio por email ou feedback.
+As APIs de cadastro, login, captcha, recuperação, biblioteca e exclusão estão documentadas no código de `server/auth.ts`. Edição, envio por email da trilha e feedback continuam fora deste escopo.
 O smoke funcional exige uma trilha real válida; health sozinho não cumpre esse aceite.

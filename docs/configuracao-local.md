@@ -29,6 +29,9 @@ Edite `server/.env.local`, ignorado pelo Git, com a conexão de banco e a chave 
 | `PORT`                          | Porta do backend, padrão 3001.                                                                                                                               |
 | `HOST`                          | Interface de escuta. O exemplo local usa `127.0.0.1`; o container usa `0.0.0.0`.                                                                             |
 | `TRUST_PROXY_HOPS`              | Padrão 0. Só aumentar com proxy conhecido e sem acesso externo que o contorne.                                                                               |
+| `AUTH_SECRET`                   | Segredo privado opcional para assinar desafios captcha. Defina um valor aleatório e estável em produção.                                                     |
+| `PASSWORD_RESET_DELIVERY_URL`   | Webhook privado que entrega o link de recuperação; obrigatório em produção e opcional em desenvolvimento.                                                     |
+| `PASSWORD_RESET_DELIVERY_SECRET`| Token privado opcional enviado como bearer ao webhook de recuperação.                                                                                         |
 
 A configuração pública do frontend está em `.env.example`; copie para `.env.local` apenas se precisar alterá-la. Variáveis `VITE_*` são incorporadas ao bundle e podem ser lidas por qualquer visitante.
 
@@ -44,7 +47,7 @@ Com o PostgreSQL acessível, aplique o schema:
 npm run db:migrate
 ```
 
-O comando compila o servidor e aplica a migração numa transação. Pode ser repetido sem apagar registros. Ele não cria uma biblioteca permanente de usuários nem importa dados de outro banco.
+O comando compila o servidor e aplica todas as migrações numa transação. Pode ser repetido sem apagar registros. A segunda migração cria contas, sessões e biblioteca permanente; ela não importa dados de outro banco.
 
 ## Desenvolvimento com API real
 
@@ -66,7 +69,7 @@ Abra `http://localhost:5173`. Vite encaminha `/api` a `http://127.0.0.1:3001`. A
 
 A rota `GET /api/health` consulta o banco e retorna 200 quando ele responde. Health não verifica schema, credencial OpenAI, saldo, modelo ou qualidade de uma trilha. A prova de geração real exige completar o fluxo e obter um resultado do provedor.
 
-A geração atual é para visitantes, com cinco tentativas por IP/dia UTC e teto global de 100 admissões/dia por padrão. Respostas inválidas antes da reserva não consomem tentativa; falhas posteriores à reserva consomem. Requisições com `Authorization` recebem 401, pois autenticação de contas ainda não existe no backend.
+A geração de visitantes mantém cinco tentativas por IP/dia UTC e teto global de 100 admissões/dia por padrão. Cadastro, login, recuperação, logout e biblioteca usam cookie de sessão HTTP-only; requisições com `Authorization` continuam rejeitadas pela rota de geração porque não há bearer token confiável.
 
 ## Execução com Docker Compose
 
@@ -162,4 +165,4 @@ Agende externamente uma execução diária com a conexão privada do banco. A li
 - Verifique se a cota por IP ou o teto global diário foi atingido; nesse caso a API responde 429.
 - Mantenha `TRUST_PROXY_HOPS=0` sem proxy confiável; um proxy mal configurado pode concentrar todas as tentativas no mesmo IP.
 
-Não publique credenciais ou corpos com dados pessoais ao investigar logs. Testes com provedor simulado não confirmam a chave, o saldo ou a latência da chamada real. Cadastro e biblioteca permanente continuam previstos, não entregues por esses comandos.
+Não publique credenciais ou corpos com dados pessoais ao investigar logs. Testes com provedor simulado não confirmam a chave, o saldo ou a latência da chamada real. O smoke de geração não substitui o fluxo de cadastro e biblioteca, que exige exercitar as rotas de conta com um banco migrado.

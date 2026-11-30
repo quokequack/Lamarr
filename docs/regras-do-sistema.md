@@ -13,7 +13,7 @@ A publicação depende do [plano de implantação](implantacao-api.md).
 | RN-02 | `/`, `/login`, `/cadastro`, `/trilhas/nova` e `/trilhas/resultado/:trailId` são rotas públicas.          | Implementado. O resultado é procurado na sessão do navegador.                                                                            |
 | RN-03 | `/trilhas` requer estado autenticado; visitantes são enviados a `/login?redirect=...`.                   | Guarda de frontend implementada em [router](../src/router/index.ts). Não substitui autorização no servidor.                              |
 | RN-04 | Uma rota desconhecida mostra a página de resultado não encontrado e permite voltar ao site.              | Implementado.                                                                                                                            |
-| RN-05 | Cadastro/login completos e recuperação de dados da conta devem permitir acesso posterior às trilhas.     | Previsto. O login atual é uma tela informativa; não há fluxo de credenciais nem sessão de conta validada pelo backend.                   |
+| RN-05 | Cadastro/login completos e recuperação de dados da conta devem permitir acesso posterior às trilhas.     | Implementado em `/api/auth/*`, com senha derivada por `scrypt`, captcha, cookie de sessão e restauração pelo endpoint de sessão.         |
 
 ## Questionário: objetivo e disponibilidade
 
@@ -167,15 +167,15 @@ como indisponibilidade, preservando o questionário. Falhas de integração não
 
 ## Resultado, PDF e continuidade para cadastro
 
-| ID    | Regra atual                                                                                                                                                                                                                                                                     |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RN-42 | Resultado mostra título, resumo, período, carga, versão, módulos, atividades, materiais e duração de geração. A abertura por URL depende do resultado existir na sessão.                                                                                                        |
-| RN-43 | Resultados e últimas métricas são espelhados em `lamarr:generated-trails` no `sessionStorage`. Uma URL compartilhada não recupera resultados do PostgreSQL.                                                                                                                     |
-| RN-44 | O PDF é gerado no navegador, sem conta. Inclui título, resumo, objetivo, período, carga, módulos, atividades, datas, durações e títulos/URLs dos materiais.                                                                                                                     |
-| RN-45 | PDF usa texto selecionável, múltiplas páginas, 52 linhas por página, até 88 caracteres por linha e quebra de URLs longas. O formato atual remove acentos e substitui caracteres fora de ASCII; não preserva tipografia Unicode nem adiciona links clicáveis como anotações PDF. |
-| RN-46 | Autores, todos os campos de preferência e metadados de consumo não fazem parte da exportação atual.                                                                                                                                                                             |
-| RN-47 | “Criar uma conta” registra a trilha pendente e abre `/cadastro?trailId=...`. O email informado e a trilha ficam preservados na sessão. Isso não cria uma conta, não verifica o email e não associa dados a um uid.                                                              |
-| RN-48 | O salvamento permanente na conta requer implementação posterior de autenticação, associação e autorização. Não pode ser anunciado como já entregue.                                                                                                                             |
+| ID    | Regra atual                                                                                                                                                                                                                                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RN-42 | Resultado mostra título, resumo, período, carga, versão, módulos, atividades, materiais e duração de geração. Visitantes dependem do resultado na sessão; usuários autenticados também podem abrir uma trilha salva, que é consultada pelo identificador do registro no backend. |
+| RN-43 | Resultados e últimas métricas do visitante são espelhados em `lamarr:generated-trails` no `sessionStorage`. O histórico permanente é recuperado por `/api/trails` e `/api/trails/:id` após restauração da sessão; uma URL não autenticada não expõe esse conteúdo.               |
+| RN-44 | O PDF é gerado no navegador, sem conta. Inclui título, resumo, objetivo, período, carga, módulos, atividades, datas, durações e títulos/URLs dos materiais.                                                                                                                      |
+| RN-45 | PDF usa texto selecionável, múltiplas páginas, 52 linhas por página, até 88 caracteres por linha e quebra de URLs longas. O formato atual remove acentos e substitui caracteres fora de ASCII; não preserva tipografia Unicode nem adiciona links clicáveis como anotações PDF.  |
+| RN-46 | Autores, todos os campos de preferência e metadados de consumo não fazem parte da exportação atual.                                                                                                                                                                              |
+| RN-47 | “Criar uma conta” registra a trilha pendente e abre `/cadastro?trailId=...`. O cadastro recebe a trilha, cria a conta e salva o resultado na mesma transação.                                                                                                                    |
+| RN-48 | Login existente salva a trilha pendente em operação idempotente; cadastro e login usam sessão HTTP-only e todas as operações permanentes verificam o titular no backend.                                                                                                         |
 
 Referências: [resultado](../src/views/ResultadoTrilha.vue), [PDF](../src/services/trailPdf.ts),
 [store de trilhas](../src/stores/trails.ts) e [cadastro](../src/views/Cadastro.vue).
@@ -183,15 +183,16 @@ Referências: [resultado](../src/views/ResultadoTrilha.vue), [PDF](../src/servic
 ## Persistência, privacidade e operação
 
 RN-49: PostgreSQL guarda tabelas compartilhadas `generation_quotas` e `generation_requests`, sem
-`tenant_id`. O navegador não acessa o banco. O resultado JSONB é um registro operacional para
-idempotência; não é uma biblioteca permanente do usuário.
+`tenant_id`, e a biblioteca `saved_trails` com `owner_id`. O navegador não acessa o banco. O
+resultado JSONB da geração é um registro operacional para idempotência; a biblioteca permanente
+fica no registro autorizado de `saved_trails`.
 
 RN-50: a cota é segregada por dia UTC. `expires_at` é calculado como dia da reserva + 2 dias
 à meia-noite; não são necessariamente 48 horas após cada pedido. A remoção física depende de
 uma limpeza diária externa, ainda não agendada no código. Apagar cotas vencidas remove pedidos por cascade.
 
-RN-51: não há endpoint de consulta pública, listagem, atualização ou exclusão de trilhas no backend.
-A migração inicial cria o schema operacional; não importa dados de outro banco.
+RN-51: `/api/trails` lista com paginação previsível por `created_at DESC, id DESC`, `/api/trails/:id` consulta e exclui com `DELETE`. Todas as operações exigem sessão e filtram por `owner_id`; não há consulta pública nem atualização de trilhas.
+A migração de contas registra o questionário de origem e metadados de geração como JSONB opcional, sem incluir senha ou token.
 
 RN-52: `OPENAI_API_KEY` e `DATABASE_URL` ficam no servidor/armazenamento de segredos.
 O frontend contém somente endpoint e configuração pública. Nenhuma senha ou chave privada deve usar `VITE_`.
@@ -214,22 +215,22 @@ O código atual não comprova esses requisitos de produto.
 A numeração corresponde a [requisitos.md](modelagens/requisitos.md). As descrições antigas
 são intenções do produto; não devem ser interpretadas como funcionalidades já implantadas.
 
-| Requisito               | Situação atual                                           | Regra para a evolução                                                                       |
-| ----------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| 1. Gerar trilhas        | Código disponível, integração hospedada pendente.        | Atender RN-06 a RN-41 e publicar conforme plano.                                            |
-| 2. Armazenar trilhas    | Resultados operacionais no PostgreSQL e cópia de sessão. | Implementar biblioteca permanente com propriedade por uid.                                  |
-| 3. Cadastro             | Continuidade local preparada.                            | Criar/verificar identidade e vincular resultado após autenticação.                          |
-| 4. Login                | Tela e contratos de sessão.                              | Implementar login, logout, restauração de sessão e autorização de backend.                  |
-| 5. Histórico            | Apenas histórico da sessão.                              | Consultar histórico persistente exclusivo do titular.                                       |
-| 6. PDF                  | Implementado com as limitações RN-44 a RN-46.            | Validar legibilidade com conteúdo real; evolução Unicode pendente.                          |
-| 7. Excluir trilhas      | Não implementado.                                        | Exigir titular autenticado e confirmação; definir retenção e efeito da exclusão.            |
-| 8. Feedback             | Não implementado.                                        | Receber feedback ligado ao resultado; política de acesso/anonimato ainda não definida.      |
-| 9. Ajustes por feedback | Não implementado.                                        | Definir se gera nova versão ou edita a existente e como cobra cota.                         |
-| 10. Envio por email     | Não implementado.                                        | Definir destinatário verificado, consentimento, provedor e prevenção de abuso.              |
-| 11. Editar trilha       | Não implementado; regenerar é outra operação.            | Exigir titular; definir invariantes, conflito e histórico de alterações.                    |
-| 12. Materiais           | Estrutura e exibição implementadas.                      | Validar qualidade e procedência em amostra real; links não são verificados automaticamente. |
-| 13. Níveis escalonados  | Não regressão e nível final validados.                   | Validar coerência pedagógica e nível inicial com dados reais.                               |
-| 14. Dashboard           | Página protegida e lista de sessão.                      | Conectar biblioteca da conta, ações e progresso persistente.                                |
+| Requisito               | Situação atual                                                              | Regra para a evolução                                                                       |
+| ----------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1. Gerar trilhas        | Código disponível, integração hospedada pendente.                           | Atender RN-06 a RN-41 e publicar conforme plano.                                            |
+| 2. Armazenar trilhas    | Biblioteca permanente em PostgreSQL, com cópia temporária de sessão.        | `saved_trails` tem propriedade por usuário e metadados de origem.                           |
+| 3. Cadastro             | Cadastro com captcha e preservação transacional da trilha pendente.         | Email único e senha derivada com salt.                                                      |
+| 4. Login                | Login, logout, restauração de sessão e recuperação de senha.                | Sessão HTTP-only e autorização no backend.                                                  |
+| 5. Histórico            | Dashboard consulta a biblioteca autenticada.                                | Paginação e ordenação por criação + UUID.                                                   |
+| 6. PDF                  | Implementado com as limitações RN-44 a RN-46.                               | Validar legibilidade com conteúdo real; evolução Unicode pendente.                          |
+| 7. Excluir trilhas      | Implementado no dashboard com confirmação.                                  | Exigir titular autenticado; exclusão em cascata com a conta.                                |
+| 8. Feedback             | Não implementado.                                                           | Receber feedback ligado ao resultado; política de acesso/anonimato ainda não definida.      |
+| 9. Ajustes por feedback | Não implementado.                                                           | Definir se gera nova versão ou edita a existente e como cobra cota.                         |
+| 10. Envio por email     | Não implementado.                                                           | Definir destinatário verificado, consentimento, provedor e prevenção de abuso.              |
+| 11. Editar trilha       | Não implementado; regenerar é outra operação.                               | Exigir titular; definir invariantes, conflito e histórico de alterações.                    |
+| 12. Materiais           | Estrutura e exibição implementadas.                                         | Validar qualidade e procedência em amostra real; links não são verificados automaticamente. |
+| 13. Níveis escalonados  | Não regressão e nível final validados.                                      | Validar coerência pedagógica e nível inicial com dados reais.                               |
+| 14. Dashboard           | Página protegida, estados de carregamento/vazio/erro, paginação e exclusão. | Progresso persistente continua fora desta etapa.                                            |
 
 ## Requisitos de qualidade e limites das promessas
 

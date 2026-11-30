@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { generateTrailForSession } from '../services/trailGenerationWorkflow'
 import { downloadTrailPdf } from '../services/trailPdf'
 import { useQuestionnaireStore } from '../stores/questionnaire'
 import { useTrailsStore } from '../stores/trails'
+import { useSessionStore } from '../stores/session'
 
 const route = useRoute()
 const router = useRouter()
 const questionnaire = useQuestionnaireStore()
 const trails = useTrailsStore()
+const session = useSessionStore()
+const saveMessage = ref('')
 
 const trailId = computed(() =>
   typeof route.params.trailId === 'string' ? route.params.trailId : '',
@@ -17,6 +20,19 @@ const trailId = computed(() =>
 const trail = computed(() => trails.findTrail(trailId.value))
 const isGenerating = computed(() => trails.generation.state === 'generating')
 const generationError = computed(() => trails.generation.errorMessage)
+const isSaved = computed(() =>
+  Boolean(trail.value && trails.savedTrails.some((item) => item.trail.id === trail.value?.id)),
+)
+
+onMounted(async () => {
+  if (session.status === 'unknown') await session.restore()
+  if (trail.value || !trailId.value || !session.isAuthenticated) return
+  try {
+    await trails.loadSavedTrail(trailId.value)
+  } catch {
+    // The missing-result state below is the user-facing response for an unauthorized or deleted trail.
+  }
+})
 
 const formattedDates = computed(() => {
   if (!trail.value) {
@@ -48,6 +64,20 @@ async function regenerate() {
 function downloadPdf() {
   if (trail.value) {
     downloadTrailPdf(trail.value)
+  }
+}
+
+async function saveCurrentTrail() {
+  if (!trail.value) return
+  try {
+    await trails.saveTrail(
+      trail.value,
+      questionnaire.generationInput ?? undefined,
+      trails.lastMetrics ?? undefined,
+    )
+    saveMessage.value = 'Trilha salva no seu histórico.'
+  } catch {
+    saveMessage.value = 'Não foi possível salvar a trilha agora.'
   }
 }
 
@@ -90,8 +120,20 @@ function formatActivityDuration(duration: { amount: number; unit: string }) {
             >
               Gerar novamente
             </v-btn>
+            <v-btn
+              v-if="session.isAuthenticated"
+              variant="outlined"
+              :disabled="isSaved"
+              @click="saveCurrentTrail"
+            >
+              {{ isSaved ? 'Salva no histórico' : 'Salvar trilha' }}
+            </v-btn>
           </div>
         </header>
+
+        <v-alert v-if="saveMessage" type="info" variant="tonal" role="status">
+          {{ saveMessage }}
+        </v-alert>
 
         <v-alert v-if="isGenerating" type="info" variant="tonal" role="status" aria-live="polite">
           <div class="result-status">
@@ -170,7 +212,11 @@ function formatActivityDuration(duration: { amount: number; unit: string }) {
           </article>
         </section>
 
-        <section class="result-next-step" aria-labelledby="next-step-title">
+        <section
+          v-if="!session.isAuthenticated"
+          class="result-next-step"
+          aria-labelledby="next-step-title"
+        >
           <div>
             <p class="section-label">Próximo passo</p>
             <h2 id="next-step-title">Quer encontrar esta trilha depois?</h2>

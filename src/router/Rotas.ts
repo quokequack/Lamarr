@@ -13,6 +13,11 @@ const Rotas = {
       component: () => import('../views/Login.vue'),
     },
     {
+      path: 'recuperar-senha',
+      name: 'recuperar-senha',
+      component: () => import('../views/RecuperarSenha.vue'),
+    },
+    {
       path: 'cadastro',
       name: 'cadastro',
       component: () => import('../views/Cadastro.vue'),

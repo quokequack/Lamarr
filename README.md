@@ -32,7 +32,7 @@ Para validar uma mudança, use `scripts/quality.sh` ou os comandos descritos em 
 
 ## Segurança de configuração
 
-O frontend aceita apenas configuração pública com prefixo `VITE_`. Nenhuma chave privada de IA, token de backend ou credencial de banco pode ser incluída no bundle. Chamadas a provedores de IA passam exclusivamente pelo backend Node. A API exige `DATABASE_URL`, `OPENAI_API_KEY` e, em produção, `APP_ORIGIN`. Cadastro/login completos e biblioteca permanente ainda são funcionalidades futuras.
+O frontend aceita apenas configuração pública com prefixo `VITE_`. Nenhuma chave privada de IA, token de backend ou credencial de banco pode ser incluída no bundle. Chamadas a provedores de IA passam exclusivamente pelo backend Node. A API exige `DATABASE_URL`, `OPENAI_API_KEY` e, em produção, `APP_ORIGIN`. Contas, sessões e biblioteca permanente usam as tabelas da segunda migração PostgreSQL.
 
 ## Documentação do sistema
 

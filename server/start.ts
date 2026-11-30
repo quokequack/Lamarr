@@ -33,9 +33,23 @@ function readOrigin(value?: string): string | undefined {
   return parsed.origin
 }
 
+function readPasswordResetDeliveryUrl(value?: string): string | undefined {
+  if (!value) {
+    if (process.env.NODE_ENV === 'production')
+      throw new Error('PASSWORD_RESET_DELIVERY_URL é obrigatório em produção.')
+    return undefined
+  }
+  const parsed = new URL(value)
+  const isHttpsInProduction = process.env.NODE_ENV !== 'production' || parsed.protocol === 'https:'
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !isHttpsInProduction)
+    throw new Error('PASSWORD_RESET_DELIVERY_URL deve ser uma URL HTTP/HTTPS segura.')
+  return parsed.toString()
+}
+
 export function readServerEnvironment() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL é obrigatório no servidor.')
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY é obrigatório no servidor.')
+  const origin = readOrigin(process.env.APP_ORIGIN)
   const port = readInteger(process.env.PORT, 3001, 65535, 'PORT')
   if (!port) throw new Error('PORT deve ser maior que zero.')
   const globalDailyGenerationLimit = readInteger(
@@ -46,12 +60,19 @@ export function readServerEnvironment() {
   )
   if (!globalDailyGenerationLimit)
     throw new Error('GLOBAL_DAILY_GENERATION_LIMIT deve ser maior que zero.')
+  const trustProxyHops = readInteger(process.env.TRUST_PROXY_HOPS, 0, 10, 'TRUST_PROXY_HOPS')
+  const passwordResetDeliveryUrl = readPasswordResetDeliveryUrl(
+    process.env.PASSWORD_RESET_DELIVERY_URL,
+  )
+  if (process.env.NODE_ENV === 'production' && !process.env.AUTH_SECRET)
+    throw new Error('AUTH_SECRET é obrigatório em produção.')
   return {
     globalDailyGenerationLimit,
-    origin: readOrigin(process.env.APP_ORIGIN),
+    origin,
     port,
     host: process.env.HOST ?? '0.0.0.0',
-    trustProxyHops: readInteger(process.env.TRUST_PROXY_HOPS, 0, 10, 'TRUST_PROXY_HOPS'),
+    trustProxyHops,
+    passwordResetDeliveryUrl,
   }
 }
 

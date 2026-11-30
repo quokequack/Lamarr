@@ -1,14 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AuthPageLayout from '../components/AuthPageLayout.vue'
 
 import { useTrailsStore } from '../stores/trails'
+import { useSessionStore } from '../stores/session'
+import { useQuestionnaireStore } from '../stores/questionnaire'
+import { getCaptcha } from '../services/auth'
 
 const route = useRoute()
+const router = useRouter()
 const trails = useTrailsStore()
+const session = useSessionStore()
+const questionnaire = useQuestionnaireStore()
 const email = ref(trails.registrationEmail ?? '')
+const password = ref('')
+const passwordConfirmation = ref('')
+const captchaToken = ref('')
+const captchaPrompt = ref('')
+const captchaAnswer = ref('')
+const registrationError = ref('')
 const registrationMessage = ref('')
+const isSubmitting = ref(false)
 const trailIdFromRoute = computed(() =>
   typeof route.query.trailId === 'string' ? route.query.trailId : null,
 )
@@ -18,14 +31,64 @@ onMounted(() => {
   if (trailIdFromRoute.value) {
     trails.prepareForRegistration(trailIdFromRoute.value)
   }
+  void refreshCaptcha()
 })
 
-function submitRegistration() {
-  if (!pendingTrail.value || !trails.associatePendingTrail(email.value)) {
+async function refreshCaptcha() {
+  try {
+    const challenge = await getCaptcha()
+    captchaToken.value = challenge.token
+    captchaPrompt.value = challenge.prompt
+    captchaAnswer.value = ''
+  } catch {
+    captchaPrompt.value = 'O captcha está indisponível. Tente novamente.'
+  }
+}
+
+async function submitRegistration() {
+  registrationError.value = ''
+  isSubmitting.value = true
+  try {
+    const result = await session.register({
+      email: email.value,
+      password: password.value,
+      passwordConfirmation: passwordConfirmation.value,
+      captchaToken: captchaToken.value,
+      captchaAnswer: captchaAnswer.value,
+      trail: pendingTrail.value
+        ? {
+            trail: pendingTrail.value,
+            sourceQuestionnaire: questionnaire.generationInput ?? undefined,
+            generationMetrics: trails.lastMetrics ?? undefined,
+          }
+        : undefined,
+    })
+    if (pendingTrail.value && !result.savedTrail) throw new Error('unavailable')
+    if (pendingTrail.value) trails.clearRegistrationIntent()
+    await router.push({ name: 'trilhas' })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unavailable'
+    registrationError.value =
+      reason === 'email-already-registered'
+        ? 'Este email já tem uma conta. Entre para salvar sua trilha.'
+        : reason === 'captcha'
+          ? 'A resposta do captcha expirou ou está incorreta.'
+          : reason === 'password-confirmation'
+            ? 'As senhas precisam ser iguais.'
+            : 'Não foi possível criar sua conta agora.'
+    await refreshCaptcha()
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+function preserveForSession() {
+  registrationError.value = ''
+  if (!trails.associatePendingTrail(email.value)) {
+    registrationError.value = 'Informe um email válido para preservar a trilha.'
     return
   }
-
-  registrationMessage.value = `A trilha “${pendingTrail.value.title}” está preservada nesta sessão para o cadastro com ${email.value}.`
+  registrationMessage.value = `A trilha “${pendingTrail.value?.title}” está preservada nesta sessão para o cadastro com ${email.value}.`
 }
 </script>
 
@@ -33,13 +96,16 @@ function submitRegistration() {
   <AuthPageLayout
     eyebrow="Cadastro"
     title="Comece guardando seu próximo passo."
-    description="Seu resultado fica preservado nesta sessão e será associado ao cadastro quando a autenticação estiver disponível."
+    description="Seu resultado fica preservado nesta sessão e será salvo na sua conta ao concluir o cadastro."
   >
     <v-alert v-if="pendingTrail" type="success" variant="tonal" role="status">
       Trilha preparada para salvar: <strong>{{ pendingTrail.title }}</strong>
     </v-alert>
+    <v-btn v-if="pendingTrail" variant="outlined" type="button" @click="preserveForSession">
+      Preservar esta trilha
+    </v-btn>
 
-    <v-form v-if="pendingTrail" class="registration-form" @submit.prevent="submitRegistration">
+    <v-form class="registration-form" @submit.prevent="submitRegistration">
       <v-text-field
         v-model="email"
         label="Seu email"
@@ -47,14 +113,48 @@ function submitRegistration() {
         type="email"
         required
       />
-      <v-btn color="primary" type="submit">Preservar esta trilha</v-btn>
+      <v-text-field
+        v-model="password"
+        label="Senha"
+        aria-label="Senha"
+        type="password"
+        autocomplete="new-password"
+        hint="Use pelo menos 10 caracteres."
+        persistent-hint
+        required
+      />
+      <v-text-field
+        v-model="passwordConfirmation"
+        label="Confirme sua senha"
+        aria-label="Confirme sua senha"
+        type="password"
+        autocomplete="new-password"
+        required
+      />
+      <div class="captcha-row">
+        <v-text-field
+          v-model="captchaAnswer"
+          :label="captchaPrompt || 'Captcha'"
+          aria-label="Resposta do captcha"
+          inputmode="numeric"
+          required
+        />
+        <v-btn type="button" variant="text" @click="refreshCaptcha">Novo captcha</v-btn>
+      </div>
+      <v-alert v-if="registrationError" type="error" variant="tonal" role="alert">
+        {{ registrationError }}
+      </v-alert>
       <v-alert v-if="registrationMessage" type="info" variant="tonal" role="status">
         {{ registrationMessage }}
       </v-alert>
+      <v-btn color="primary" type="submit" :loading="isSubmitting">
+        {{ pendingTrail ? 'Criar conta e salvar trilha' : 'Criar minha conta' }}
+      </v-btn>
     </v-form>
 
     <template #actions>
       <v-btn variant="outlined" to="/login"> Já tenho cadastro </v-btn>
+      <v-btn variant="text" to="/recuperar-senha"> Esqueci minha senha </v-btn>
       <v-btn variant="text" to="/"> Voltar para o início </v-btn>
     </template>
   </AuthPageLayout>
