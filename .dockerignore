@@ -9,7 +9,7 @@ lib
 coverage
 playwright-report
 test-results
-**/.env
+server/.env.local
 **/.env.*
 **/*.local
 **/*.log

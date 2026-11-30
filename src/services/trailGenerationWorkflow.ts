@@ -1,4 +1,9 @@
-import type { LearningTrail, TrailGenerationInput } from '../domain/learning'
+import type {
+  LearningTrail,
+  TrailGeneration,
+  TrailGenerationInput,
+  TrailGenerationOperation,
+} from '../domain/learning'
 import {
   TrailGenerationError,
   generateTrail,
@@ -6,25 +11,31 @@ import {
 } from './trailGeneration'
 
 export interface TrailGenerationHost {
-  readyTrails: readonly LearningTrail[]
+  generation: TrailGeneration
+  prepareGeneration(input: TrailGenerationInput, sourceTrailId?: string): TrailGenerationOperation
+  findTrail(trailId: string): LearningTrail | null
   startGeneration(): void
-  addTrail(trail: LearningTrail): void
+  addTrail(trail: LearningTrail, requestId?: string): void
   recordMetrics(metrics: Awaited<ReturnType<typeof generateTrail>>['metrics']): void
   failGeneration(message: string): void
 }
 
 const hostIsGenerating = new WeakSet<TrailGenerationHost>()
 
-function nextGenerationVersion(trails: readonly LearningTrail[]): number {
-  return Math.max(0, ...trails.map((trail) => trail.generationVersion)) + 1
-}
-
 export async function generateTrailForSession(
   input: TrailGenerationInput,
   host: TrailGenerationHost,
+  sourceTrailId?: string,
 ): Promise<LearningTrail> {
-  if (hostIsGenerating.has(host))
-    throw new TrailGenerationError('Já existe uma geração em andamento.', 'limit')
+  const isGenerating = hostIsGenerating.has(host) || host.generation.state === 'generating'
+  if (isGenerating) throw new TrailGenerationError('Já existe uma geração em andamento.', 'limit')
+
+  const operation = host.prepareGeneration(input, sourceTrailId)
+  const previousTrail = operation.trailId && host.findTrail(operation.trailId)
+  if (previousTrail) {
+    host.addTrail(previousTrail, operation.requestId)
+    return previousTrail
+  }
 
   hostIsGenerating.add(host)
   host.startGeneration()
@@ -33,11 +44,11 @@ export async function generateTrailForSession(
 
   try {
     const result = await generateTrail(input, {
-      generationVersion: nextGenerationVersion(host.readyTrails),
+      generationVersion: operation.generationVersion,
       signal: controller.signal,
-      requestId: crypto.randomUUID(),
+      requestId: operation.requestId,
     })
-    host.addTrail(result.trail)
+    host.addTrail(result.trail, operation.requestId)
     host.recordMetrics(result.metrics)
     return result.trail
   } catch (error) {

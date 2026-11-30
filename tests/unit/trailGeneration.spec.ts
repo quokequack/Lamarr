@@ -9,6 +9,7 @@ beforeEach(() => {
   window.sessionStorage.clear()
   vi.stubEnv('DEV', true)
   vi.stubEnv('VITE_TRAIL_DEMO', 'true')
+  vi.stubEnv('VITE_TRAIL_GENERATION_ENDPOINT', '')
 })
 
 afterEach(() => {
@@ -73,6 +74,7 @@ describe('server generation client', () => {
   })
   it.each([
     [429, {}, 'limit'],
+    [409, {}, 'conflict'],
     [503, {}, 'unavailable'],
     [200, {}, 'incomplete'],
     [200, { trail: {} }, 'invalid'],

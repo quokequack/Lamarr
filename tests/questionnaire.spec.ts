@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import path from 'node:path'
+import { createTrailFixture, input } from './fixtures/generation'
 
 async function tabTo(page: Page, target: Locator) {
   for (let step = 0; step < 60; step += 1) {
@@ -83,6 +84,7 @@ test('preserves custom answers through navigation, reload, and review', async ({
   await page.getByRole('radio', { name: 'Gratuitos', exact: true }).check()
   await page.getByRole('button', { name: 'Avançar para preferências' }).click()
   await expect(page.getByRole('heading', { name: 'Preferências de estudo' })).toBeFocused()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 
   await page.getByRole('button', { name: 'Voltar', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Outro recurso', exact: true })).toBeChecked()
@@ -140,6 +142,86 @@ test('preserves custom answers through navigation, reload, and review', async ({
   }))
   expect(layout.content).toBeLessThanOrEqual(layout.viewport)
   expect(layout.shell).toBeLessThanOrEqual(layout.viewport)
+  expect(errors).toEqual([])
+})
+
+test('blocks duplicate generation and keeps request identity on retry and reload', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript((answers) => {
+    if (sessionStorage.getItem('lamarr:questionnaire-draft')) return
+    sessionStorage.setItem(
+      'lamarr:questionnaire-draft',
+      JSON.stringify({
+        objectiveAnswers: {
+          ...answers.learner,
+          objective: answers.objective,
+          currentLevel: answers.currentLevel,
+          expectedOutcome: answers.expectedOutcome,
+          duration: answers.duration,
+          startDate: answers.availability.startDate,
+          studyDaysPerWeek: answers.availability.studyDaysPerWeek,
+          dailyStudyHours: answers.availability.dailyStudyHours,
+          availableResources: answers.availableResources,
+          preferences: answers.learningPreferences,
+          previousAttempts: answers.previousAttempts,
+        },
+        preferenceAnswers: answers.learningPreferences,
+        reviewConfirmed: false,
+      }),
+    )
+  }, input)
+
+  const requests: { requestId: string }[] = []
+  let finish!: () => void
+  const responseGate = new Promise<void>((resolve) => (finish = resolve))
+  await page.route('**/api/generate-trail', async (route) => {
+    requests.push(route.request().postDataJSON())
+    await responseGate
+    await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+  })
+
+  async function reviewAndConfirm() {
+    await page.getByRole('button', { name: 'Avançar para preferências' }).click()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await page.getByRole('button', { name: 'Revisar respostas' }).click()
+    await page.getByRole('button', { name: 'Confirmar e preparar geração' }).click()
+  }
+
+  await page.goto('/trilhas/nova')
+  await reviewAndConfirm()
+  const generate = page.getByRole('button', { name: 'Gerar minha trilha' })
+  await generate.evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(generate).toBeVisible()
+  await expect(generate).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Recomeçar questionário' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Voltar e editar' })).toBeDisabled()
+  await expect.poll(() => requests.length).toBe(1)
+
+  const evidenceDirectory = process.env.EVIDENCE_DIR
+  if (evidenceDirectory) {
+    await generate.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: path.join(evidenceDirectory, 'generation-blocked.png') })
+  }
+
+  finish()
+  await expect(generate).toBeEnabled()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect.poll(() => requests.length).toBe(2)
+  expect(requests[1].requestId).toBe(requests[0].requestId)
+  await expect(generate).toBeEnabled()
+
+  await page.reload()
+  await reviewAndConfirm()
+  await page.getByRole('button', { name: 'Gerar minha trilha' }).click()
+  await expect.poll(() => requests.length).toBe(3)
+  expect(requests[2].requestId).toBe(requests[0].requestId)
+  await expect(page.getByRole('button', { name: 'Gerar minha trilha' })).toBeEnabled()
   expect(errors).toEqual([])
 })
 
@@ -233,6 +315,13 @@ test('completes and edits the questionnaire using only the keyboard', async ({ p
 })
 
 test('generates, regenerates, and downloads a visitor trail', async ({ page }) => {
+  await page.route('**/api/generate-trail', async (route) => {
+    const body = route.request().postDataJSON()
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    await route.fulfill({
+      json: { trail: createTrailFixture(body.input, body.generationVersion) },
+    })
+  })
   await page.goto('/trilhas/nova')
   await page.getByRole('textbox', { name: 'Seu nome', exact: true }).fill('Olive')
   await page.getByRole('textbox', { name: 'Seu email', exact: true }).fill('olive@example.com')
@@ -261,7 +350,7 @@ test('generates, regenerates, and downloads a visitor trail', async ({ page }) =
   await expect(page).toHaveURL(/\/trilhas\/resultado\//)
   await expect(page.getByRole('heading', { name: 'Trilha de TypeScript' })).toBeVisible()
   await expect(page.getByText('Cronograma de estudo')).toBeVisible()
-  await expect(page.getByText('1. iniciante de TypeScript')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tipos de TypeScript' })).toBeVisible()
 
   const evidenceDirectory = process.env.EVIDENCE_DIR
   if (evidenceDirectory) {

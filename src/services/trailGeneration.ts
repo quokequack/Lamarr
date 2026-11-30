@@ -26,7 +26,7 @@ export interface TrailGenerationOptions {
 export class TrailGenerationError extends Error {
   constructor(
     message: string,
-    readonly code: 'timeout' | 'unavailable' | 'incomplete' | 'invalid' | 'limit',
+    readonly code: 'timeout' | 'unavailable' | 'incomplete' | 'invalid' | 'limit' | 'conflict',
   ) {
     super(message)
     this.name = 'TrailGenerationError'
@@ -34,7 +34,9 @@ export class TrailGenerationError extends Error {
 }
 
 export function getTrailGenerationErrorMessage(error: unknown): string {
-  if (error instanceof TrailGenerationError && error.code === 'limit') {
+  const hasSpecificMessage =
+    error instanceof TrailGenerationError && ['limit', 'conflict'].includes(error.code)
+  if (hasSpecificMessage) {
     return error.message
   }
 
@@ -302,6 +304,11 @@ async function requestServerTrail(
     ),
     signal: options.signal,
   })
+  if (response.status === 409)
+    throw new TrailGenerationError(
+      'Este pedido já foi enviado e ainda não tem resultado disponível. Tentar novamente consulta o mesmo pedido, sem iniciar outra geração.',
+      'conflict',
+    )
   if (response.status === 429)
     throw new TrailGenerationError(
       'Você atingiu o limite diário de gerações. Tente novamente amanhã.',

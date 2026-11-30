@@ -185,6 +185,7 @@ describe('trails store', () => {
     const { generateTrail } = await import('../../src/services/trailGeneration')
     const { input } = await import('../fixtures/generation')
     vi.stubEnv('VITE_TRAIL_DEMO', 'true')
+    vi.stubEnv('VITE_TRAIL_GENERATION_ENDPOINT', '')
     const generated = await generateTrail(input)
     const savedTrail = {
       id: 'saved-1',
@@ -213,6 +214,7 @@ describe('registration continuity', () => {
     const { input } = await import('../fixtures/generation')
     const { vi } = await import('vitest')
     vi.stubEnv('VITE_TRAIL_DEMO', 'true')
+    vi.stubEnv('VITE_TRAIL_GENERATION_ENDPOINT', '')
     const { trail } = await generateTrail(input)
     const trails = useTrailsStore()
     trails.addTrail(trail)

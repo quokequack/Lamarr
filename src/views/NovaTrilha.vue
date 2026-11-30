@@ -18,7 +18,8 @@ const stepHeading = ref<HTMLHeadingElement | null>(null)
 
 watch(currentStep, async () => {
   await nextTick()
-  stepHeading.value?.focus()
+  stepHeading.value?.focus({ preventScroll: true })
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
 })
 
 function goToNextStep() {
@@ -35,6 +36,8 @@ function restartQuestionnaire() {
 }
 
 async function generateCurrentTrail() {
+  if (trails.generation.state === 'generating') return
+  if (!questionnaire.reviewConfirmed) return
   const input = questionnaire.generationInput
   if (!input) {
     trails.failGeneration('Revise as respostas antes de gerar sua trilha.')

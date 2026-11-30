@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { validateLearningTrail } from '../src/domain/trailValidation.js'
+import { registrationSchema } from '../src/domain/registration.js'
 import type {
   LearningTrail,
   TrailGenerationInput,
@@ -46,9 +47,7 @@ const trailSaveSchema = z.object({
   sourceQuestionnaire: z.unknown().optional(),
   generationMetrics: z.unknown().optional(),
 })
-const registerSchema = z
-  .object({ email, password, passwordConfirmation: z.string(), trail: trailSaveSchema.optional() })
-  .extend(captcha.shape)
+const registerSchema = registrationSchema.extend({ trail: trailSaveSchema.optional() })
 const loginSchema = z.object({ email, password }).extend(captcha.shape)
 const resetRequestSchema = z.object({ email }).extend(captcha.shape)
 const resetSchema = z

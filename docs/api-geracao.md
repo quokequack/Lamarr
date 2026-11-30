@@ -121,8 +121,11 @@ as métricas da geração original. Consumo não é calculado a partir do tamanh
 | 503  | `unavailable` ou `timeout`                       | Banco, provedor ou prazo da operação indisponível.                    |
 
 HTTP 409/429 compartilham o corpo, mas têm consequências diferentes. A API não envia
-Retry-After nem detalhes pessoais de validação. Nova tentativa com novo UUID pode
-consumir outra tentativa e chamada de IA; o frontend preserva o questionário.
+Retry-After nem detalhes pessoais de validação. O frontend persiste o UUID antes do envio
+e o reutiliza em retentativas com as mesmas respostas, inclusive após recarregar a aba.
+HTTP 409 tem mensagem própria e não provoca retentativa automática. Um resultado já
+disponível na sessão é reutilizado sem HTTP; regeneração explícita a partir de uma
+trilha ou respostas diferentes criam outra operação, sujeita à cota e chamada de IA.
 O prazo do transporte é 55s, provedor 40s, cliente 60s. O proxy de produção precisa
 permitir que a API conclua seu tratamento antes de cortar a conexão.
 
@@ -137,6 +140,11 @@ A comparação atual depende de serialização JSON; não trata arrays reordenad
 - Mesma chave com outro fingerprint: 409.
 - Novo UUID: nova tentativa sujeita à cota, mesmo com conteúdo igual.
 - No dia UTC seguinte a chave pertence a outra janela; não recupera a operação do dia anterior.
+
+A proteção persistida do frontend depende de `sessionStorage` disponível e vale para
+a mesma sessão da aba. A garantia do backend continua limitada à identidade por IP
+e ao dia UTC: trocar de IP ou repetir após a virada da janela pode admitir uma nova
+chamada. Falhas definitivas depois da reserva não são reenviadas à IA com o mesmo UUID.
 
 Não há fila, polling por GET, execução assíncrona ou recuperação automática de
 operações presas. Se a IA responder e a gravação no PostgreSQL falhar, há possível consumo

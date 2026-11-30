@@ -92,6 +92,12 @@ export interface TrailGeneration {
   trailId?: string
 }
 
+export interface TrailGenerationOperation {
+  requestId: string
+  generationVersion: number
+  trailId?: string
+}
+
 export interface TrailGenerationMetrics {
   durationMs: number
   provider: 'server' | 'local-fallback'

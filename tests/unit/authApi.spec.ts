@@ -75,6 +75,40 @@ afterEach(() => {
 })
 
 describe('account HTTP boundary', () => {
+  it.each([
+    [9, 400],
+    [10, 201],
+    [200, 201],
+    [201, 400],
+  ])('enforces the shared registration password length: %s characters', async (length, status) => {
+    const captcha = await getCaptchaAnswer()
+    const password = 'x'.repeat(length)
+    const result = makeResponse()
+    await handleAuthRequest(
+      {
+        method: 'POST',
+        path: '/api/auth/register',
+        body: {
+          email: 'olive@example.com',
+          password,
+          passwordConfirmation: password,
+          ...captcha,
+        },
+        cookies: {},
+      },
+      result.response,
+      database,
+    )
+
+    expect(result.code).toBe(status)
+    if (status === 400) {
+      expect(result.body).toEqual({ error: 'invalid' })
+      expect(state.registerUser).not.toHaveBeenCalled()
+      return
+    }
+    expect(state.registerUser).toHaveBeenCalledTimes(1)
+  })
+
   it('registers without returning a password and establishes an HTTP-only session', async () => {
     const captcha = await getCaptchaAnswer()
     const result = makeResponse()

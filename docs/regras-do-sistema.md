@@ -80,7 +80,7 @@ Os testes montam os dois formulários para validar o payload produzido pela UI.
 
 | ID    | Regra atual                                                                                                                                                |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RN-11 | As etapas são objetivos/disponibilidade, preferências e revisão. Não se avança por um formulário inválido.                                                 |
+| RN-11 | As etapas são objetivos/disponibilidade, preferências e revisão. Não se avança por um formulário inválido. Mudar de etapa leva a tela ao topo e mantém o foco no título da etapa. |
 | RN-12 | A revisão apresenta respostas, data final estimada e carga disponível; é possível voltar e editar.                                                         |
 | RN-13 | Confirmar a revisão habilita o botão principal de geração. Alterar respostas invalida a confirmação. A API não recebe nem exige uma flag de confirmação.   |
 | RN-14 | O rascunho sobrevive a recarregar a aba por meio de `sessionStorage`, na chave `lamarr:questionnaire-draft`. Não há sincronização entre dispositivos/abas. |
@@ -89,6 +89,14 @@ Os testes montam os dois formulários para validar o payload produzido pela UI.
 
 Referências: [store do questionário](../src/stores/questionnaire.ts) e
 [revisão](../src/components/questionnaire/QuestionnaireReview.vue).
+
+No cadastro, frontend e API compartilham o schema de
+[validação de cadastro](../src/domain/registration.ts): email válido até 320 caracteres,
+senha de 10 a 200 caracteres, confirmação igual e captcha obrigatório. A tela aponta
+os campos inválidos antes de enviar e preserva o desafio quando a correção é local.
+Enquanto o captcha está indisponível ou o cadastro está em andamento, o envio fica
+bloqueado. Uma trilha inválida recebida pela API é informada sem descartar o resultado
+ou as respostas da sessão.
 
 ## Geração real e qualidade da trilha
 
@@ -126,7 +134,7 @@ e [regras de validação](../src/domain/trailValidation.ts). IDs são obrigatór
 | RN-31 | Só uma reserva admitida consome tentativa. Rejeições antes da reserva, duplicatas e resultados recuperados não consomem nova tentativa. Falhas após reservar consomem a tentativa.                                                                            |
 | RN-32 | A identidade de visitante é armazenada como SHA-256 de ip:...; a cota global tem identidade interna própria. Hash é pseudonimização, não anonimato.                                                                                                           |
 | RN-33 | Identidade + dia UTC + `requestId` identificam um pedido. Mesmo ID com mesma entrada e resultado pronto retorna o resultado salvo. Mesmo ID com entrada diferente, ou sem resultado pronto, retorna 409.                                                      |
-| RN-34 | Cada nova tentativa disparada pela UI usa novo UUID. Retentativa da UI pode consumir outra tentativa; não recupera automaticamente o requestId anterior.                                                                                                      |
+| RN-34 | O UUID é persistido na sessão antes do envio. Retentativas com as mesmas respostas reutilizam o pedido, inclusive após reload; um resultado local pronto é reaproveitado sem HTTP. Respostas diferentes ou regeneração explícita a partir de outra trilha criam um pedido próprio. |
 | RN-35 | Reserva usa transação com lock global antes do lock da identidade; as duas cotas incrementam apenas quando admitida nova tentativa. IA é chamada após commit. O deadline da reserva é 3s após obter conexão; lock 1s e statement 2,5s.                        |
 | RN-36 | O backend atribui `generationVersion = tentativas admitidas naquele dia`; falhas deixam lacunas e a contagem reinicia diariamente. O número enviado pelo cliente é ignorado. Isso ainda não é uma versão permanente por objetivo/trilha.                      |
 
@@ -136,13 +144,20 @@ Detalhes HTTP estão em [contrato da API](api-geracao.md).
 ## Regeneração, estados e recuperação
 
 RN-37: primeira geração e regeneração usam o mesmo workflow. Enquanto houver uma
-operação em andamento no mesmo store, uma duplicata local é rejeitada.
+operação em andamento no mesmo store, uma duplicata local é rejeitada. Na revisão,
+o botão de gerar permanece visível, desabilitado e com indicador de carregamento.
+Edição, confirmação e reinício também ficam bloqueados até a operação terminar.
+HTTP 409 informa que o pedido já foi enviado; a retentativa consulta esse mesmo pedido,
+sem criar outro UUID ou uma nova chamada ao provedor dentro da janela de idempotência.
 
 RN-38: a regeneração usa o questionário atualmente disponível na sessão. Se as respostas
 forem editadas depois de uma geração, ela usará as respostas editadas; não existe snapshot
 imutável do questionário associado a cada resultado. Sem entrada válida não se regenera.
 
-RN-39: cada sucesso cria outro ID e adiciona o resultado ao histórico da sessão.
+RN-39: cada nova geração bem-sucedida adiciona um resultado ao histórico da sessão.
+Repetir uma operação concluída reaproveita o resultado sem duplicá-lo no histórico.
+“Gerar novamente” identifica a operação pela trilha de origem, permitindo criar uma
+nova versão sem repetir a regeneração dessa mesma origem após falha ou reload.
 O resultado anterior é preservado. Na falha, continuam disponíveis as respostas e a trilha anterior.
 
 ```mermaid

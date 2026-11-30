@@ -47,6 +47,7 @@ const formattedDates = computed(() => {
 })
 
 async function regenerate() {
+  if (isGenerating.value) return
   const currentTrail = trail.value
   const input = questionnaire.generationInput
   if (!currentTrail || !input) {
@@ -54,7 +55,7 @@ async function regenerate() {
   }
 
   try {
-    const nextTrail = await generateTrailForSession(input, trails)
+    const nextTrail = await generateTrailForSession(input, trails, currentTrail.id)
     await router.replace({ name: 'resultado-trilha', params: { trailId: nextTrail.id } })
   } catch {
     // The workflow stores a user-facing error and keeps the previous version visible.

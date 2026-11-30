@@ -5,7 +5,9 @@ import type {
   TrailGeneration,
   TrailGenerationInput,
   TrailGenerationMetrics,
+  TrailGenerationOperation,
 } from '../domain/learning'
+import { TRAIL_PROMPT_VERSION, TRAIL_SCHEMA_VERSION } from '../domain/trailSchema'
 import * as trailApi from '../services/auth'
 import type { SavedTrail } from '../services/auth'
 
@@ -13,9 +15,15 @@ const STORAGE_KEY = 'lamarr:generated-trails'
 
 interface StoredTrails {
   trails: LearningTrail[]
+  generationOperations?: StoredGenerationOperation[]
   lastMetrics?: TrailGenerationMetrics
   pendingTrailId?: string
   registrationEmail?: string
+}
+
+interface StoredGenerationOperation extends TrailGenerationOperation {
+  fingerprint: string
+  sourceTrailId?: string
 }
 
 function readStoredTrails(): StoredTrails {
@@ -46,6 +54,9 @@ function persistTrails(data: StoredTrails) {
 export const useTrailsStore = defineStore('trails', () => {
   const storedTrails = readStoredTrails()
   const trails = ref<LearningTrail[]>(storedTrails.trails)
+  const generationOperations = ref<StoredGenerationOperation[]>(
+    storedTrails.generationOperations ?? [],
+  )
   const generation = ref<TrailGeneration>({ state: 'idle' })
   const lastMetrics = ref<TrailGenerationMetrics | null>(storedTrails.lastMetrics ?? null)
   const pendingTrailId = ref<string | null>(storedTrails.pendingTrailId ?? null)
@@ -74,14 +85,37 @@ export const useTrailsStore = defineStore('trails', () => {
   function persist() {
     persistTrails({
       trails: trails.value,
+      generationOperations: generationOperations.value,
       registrationEmail: registrationEmail.value ?? undefined,
       lastMetrics: lastMetrics.value ?? undefined,
       pendingTrailId: pendingTrailId.value ?? undefined,
     })
   }
 
-  function addTrail(trail: LearningTrail) {
-    trails.value = [trail, ...trails.value]
+  function prepareGeneration(input: TrailGenerationInput, sourceTrailId?: string) {
+    const fingerprint = JSON.stringify([TRAIL_PROMPT_VERSION, TRAIL_SCHEMA_VERSION, input])
+    const existing = generationOperations.value.find((operation) => {
+      return operation.fingerprint === fingerprint && operation.sourceTrailId === sourceTrailId
+    })
+    if (existing) return existing
+
+    const operation: StoredGenerationOperation = {
+      requestId: crypto.randomUUID(),
+      fingerprint,
+      sourceTrailId,
+      generationVersion:
+        Math.max(0, ...readyTrails.value.map((trail) => trail.generationVersion)) + 1,
+    }
+    generationOperations.value.push(operation)
+    // Save before sending: a lost response must not create another billable operation on reload.
+    persist()
+    return operation
+  }
+
+  function addTrail(trail: LearningTrail, requestId?: string) {
+    const operation = generationOperations.value.find((item) => item.requestId === requestId)
+    if (operation) operation.trailId = trail.id
+    trails.value = [trail, ...trails.value.filter((item) => item.id !== trail.id)]
     generation.value = { state: 'ready', trailId: trail.id }
     persist()
   }
@@ -178,6 +212,7 @@ export const useTrailsStore = defineStore('trails', () => {
 
   function clear() {
     trails.value = []
+    generationOperations.value = []
     generation.value = { state: 'idle' }
     lastMetrics.value = null
     registrationEmail.value = null
@@ -206,6 +241,7 @@ export const useTrailsStore = defineStore('trails', () => {
     savedTrailsTotal,
     associatePendingTrail,
     addTrail,
+    prepareGeneration,
     startGeneration,
     failGeneration,
     recordMetrics,

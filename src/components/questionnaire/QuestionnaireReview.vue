@@ -13,6 +13,7 @@ const emit = defineEmits<{
 }>()
 const questionnaire = useQuestionnaireStore()
 const generationInput = computed(() => questionnaire.generationInput)
+const isGenerating = computed(() => props.generationState === 'generating')
 
 const currentLevelLabels = {
   never: 'Nunca tive contato',
@@ -58,7 +59,14 @@ const formattedDates = computed(() => {
 })
 
 function confirmReview() {
+  if (isGenerating.value) return
   questionnaire.confirmReview()
+}
+
+function requestGeneration() {
+  if (isGenerating.value) return
+  if (!questionnaire.reviewConfirmed || !generationInput.value) return
+  emit('generate')
 }
 
 function resourceLabel(resource: string) {
@@ -82,7 +90,7 @@ function projectLabel(projectPreference: string, projectOther?: string) {
 </script>
 
 <template>
-  <section aria-labelledby="review-title" class="review">
+  <section aria-labelledby="review-title" class="review" :aria-busy="isGenerating">
     <h2 id="review-title">Revise suas respostas</h2>
     <p class="review__intro">
       Confira os dados que serão preparados para a geração da sua trilha. Você ainda pode voltar e
@@ -98,7 +106,12 @@ function projectLabel(projectPreference: string, projectOther?: string) {
         <section class="review-card" aria-labelledby="review-objective-title">
           <div class="review-card__header">
             <h3 id="review-objective-title">Objetivos</h3>
-            <v-btn variant="text" size="small" @click="emit('editObjectives')">
+            <v-btn
+              variant="text"
+              size="small"
+              :disabled="isGenerating"
+              @click="emit('editObjectives')"
+            >
               Editar objetivos
             </v-btn>
           </div>
@@ -149,7 +162,12 @@ function projectLabel(projectPreference: string, projectOther?: string) {
         <section class="review-card" aria-labelledby="review-availability-title">
           <div class="review-card__header">
             <h3 id="review-availability-title">Disponibilidade</h3>
-            <v-btn variant="text" size="small" @click="emit('editObjectives')">
+            <v-btn
+              variant="text"
+              size="small"
+              :disabled="isGenerating"
+              @click="emit('editObjectives')"
+            >
               Editar objetivos
             </v-btn>
           </div>
@@ -180,7 +198,12 @@ function projectLabel(projectPreference: string, projectOther?: string) {
         <section class="review-card" aria-labelledby="review-preferences-title">
           <div class="review-card__header">
             <h3 id="review-preferences-title">Preferências</h3>
-            <v-btn variant="text" size="small" @click="emit('editPreferences')">
+            <v-btn
+              variant="text"
+              size="small"
+              :disabled="isGenerating"
+              @click="emit('editPreferences')"
+            >
               Editar preferências
             </v-btn>
           </div>
@@ -246,44 +269,60 @@ function projectLabel(projectPreference: string, projectOther?: string) {
         Respostas confirmadas e prontas para a geração da trilha.
       </v-alert>
 
-      <v-alert
-        v-if="props.generationState === 'generating'"
-        type="info"
-        variant="tonal"
-        role="status"
-      >
+      <v-alert v-if="isGenerating" type="info" variant="tonal" role="status">
         <div class="generation-status">
           <v-progress-circular indeterminate size="20" width="2" />
           <span>Preparando uma trilha coerente com suas respostas...</span>
         </div>
       </v-alert>
 
-      <v-alert v-if="props.generationError" type="error" variant="tonal" role="alert">
+      <v-alert
+        v-if="props.generationError && !isGenerating"
+        type="error"
+        variant="tonal"
+        role="alert"
+      >
         <div class="generation-status generation-status--error">
           <span>{{ props.generationError }}</span>
-          <v-btn variant="outlined" size="small" @click="emit('generate')">Tentar novamente</v-btn>
+          <v-btn
+            variant="outlined"
+            size="small"
+            :disabled="!questionnaire.reviewConfirmed"
+            @click="requestGeneration"
+          >
+            Tentar novamente
+          </v-btn>
         </div>
       </v-alert>
 
       <div class="review-actions">
-        <v-btn type="button" variant="outlined" @click="emit('editPreferences')">
+        <v-btn
+          type="button"
+          variant="outlined"
+          :disabled="isGenerating"
+          @click="emit('editPreferences')"
+        >
           Voltar e editar
         </v-btn>
-        <v-btn color="primary" type="button" @click="confirmReview">
+        <v-btn color="primary" type="button" :disabled="isGenerating" @click="confirmReview">
           Confirmar e preparar geração
         </v-btn>
         <v-btn
-          v-if="questionnaire.reviewConfirmed && props.generationState !== 'generating'"
+          v-if="questionnaire.reviewConfirmed"
           color="primary"
           type="button"
-          @click="emit('generate')"
+          :disabled="isGenerating"
+          :loading="isGenerating"
+          @click="requestGeneration"
         >
           Gerar minha trilha
         </v-btn>
       </div>
     </template>
 
-    <v-btn type="button" variant="text" @click="emit('restart')">Recomeçar questionário</v-btn>
+    <v-btn type="button" variant="text" :disabled="isGenerating" @click="emit('restart')">
+      Recomeçar questionário
+    </v-btn>
   </section>
 </template>
 

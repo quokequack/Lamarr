@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { createVuetify } from 'vuetify'
@@ -12,7 +12,10 @@ const vuetify = createVuetify({ components, directives })
 beforeEach(() => {
   window.sessionStorage.clear()
   setActivePinia(createPinia())
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('NovaTrilha', () => {
   it.each([['Outro: Laboratório'], ['computer', 'Outro: Laboratório']])(
@@ -82,5 +85,6 @@ describe('NovaTrilha', () => {
     expect(questionnaire.objectiveAnswers.name).toBe('Olive')
     expect(questionnaire.objectiveAnswers.objective?.topic).toBe('TypeScript')
     expect(wrapper.text()).toContain('Preferências de estudo')
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
   })
 })
