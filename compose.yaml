@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: lamarr
+      POSTGRES_PASSWORD: lamarr_local
+      POSTGRES_DB: lamarr
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U lamarr -d lamarr']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      PORT: '3001'
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:${APP_PORT:-3001}}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://lamarr:lamarr_local@postgres:5432/lamarr}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AUTH_SECRET: ${AUTH_SECRET:-local-auth-secret-change-me}
+      PASSWORD_RESET_DELIVERY_URL: ${PASSWORD_RESET_DELIVERY_URL:-}
+      PASSWORD_RESET_DELIVERY_SECRET: ${PASSWORD_RESET_DELIVERY_SECRET:-}
+      GLOBAL_DAILY_GENERATION_LIMIT: ${GLOBAL_DAILY_GENERATION_LIMIT:-100}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+    ports:
+      - '127.0.0.1:${APP_PORT:-3001}:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    profiles: ['tools']
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://lamarr:lamarr_local@postgres:5432/lamarr}
+    entrypoint: ['node', 'lib/server/migrate.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
